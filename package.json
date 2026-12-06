@@ -1,14 +1,14 @@
 {
   "name": "royal-pop-bot",
   "version": "0.1.0",
-  "description": "Watches Swatch.com + authorized UK resellers for Royal Pop online drop, fires Telegram alarm, auto-opens browser on Mac.",
+  "description": "Drop-alert bot: watches a brand site, shops, news and Reddit/X for a product release, fires a repeating Telegram alarm and opens the page on your Mac.",
   "private": true,
   "type": "module",
   "scripts": {
     "vps": "node src/vps/index.js",
     "mac": "node src/mac/index.js",
-    "smoke": "node test/smoke-force-detection.js",
-    "smoke:alarm": "node test/smoke-alarm-loop.js"
+    "smoke:alarm": "node test/smoke-alarm-loop.js",
+    "targets": "node test/print-targets.js"
   },
   "dependencies": {
     "cheerio": "^1.0.0",

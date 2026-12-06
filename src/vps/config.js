@@ -39,6 +39,46 @@ export const config = {
   SMOKE_FAKE_DETECTION_URL: process.env.SMOKE_FAKE_DETECTION_URL || '',
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// PRODUCT — the only block you need to change to watch for a different drop.
+// See "Watch for a different product" in the README.
+// ─────────────────────────────────────────────────────────────────────────────
+export const PRODUCT = {
+  // Shown in Telegram alerts.
+  name: 'Royal Pop',
+
+  // What you'd type into a shop's search box. Every shop and news site below
+  // is searched for each of these (news sites use only the first).
+  searchQueries: ['royal pop', 'swatch audemars'],
+
+  // A Reddit post's title/body must match this to count as being about the product.
+  postMatch: /royal\s*pop|swatch[^a-z]+(ap|audemars)/i,
+
+  // A news-site link must match this to count as an article about the product.
+  articleLinkMatch: /royal[-+\s]pop/i,
+
+  // Words that appear in the PATH of a real product page link (not a search query),
+  // e.g. https://shop.com/products/royal-pop-blue. Used to spot product cards.
+  productPathMatch: /royal[-_]pop|swatch[-_]audemars|audemars[-_]swatch/i,
+
+  // The brand's product-code format. Swatch codes look like SSX03L101N, so any
+  // code starting "SSX0" counts. Leave as '' if your product has no code.
+  skuPrefix: 'SSX0',
+
+  // Codes with this extra prefix are accessories (ACSSX0... = lanyards), not the product.
+  skuExcludePrefix: 'AC',
+};
+
+// Turns 'royal pop' into 'royal+pop' for a search URL.
+const q = (text) => text.trim().split(/\s+/).map(encodeURIComponent).join('+');
+const [MAIN_QUERY] = PRODUCT.searchQueries;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BRAND SITE (Swatch.com) — this checker is built around Swatch's own URL layout.
+// For another brand, set ENABLE_SWATCH=false and rely on the shops, news and
+// community checks, or adapt src/vps/pollers/swatch.js to the new site.
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Locales we watch. UK first (your primary), then global, US, and major EU/Asia
 // markets — a region-specific online release could surface in any of them.
 export const SWATCH_LOCALES = [
@@ -46,6 +86,11 @@ export const SWATCH_LOCALES = [
   'fr-fr', 'de-de', 'it-it', 'es-es',
   'ja-jp', 'zh-cn', 'zh-hk',
 ];
+
+// Swatch category page for the collection: swatch.com/<locale>/<slug>.html
+const SWATCH_CATEGORY_SLUG = 'royal-pop';
+// Extra UK-only accessories page.
+const SWATCH_UK_ACCESSORIES_PATH = 'accessories/royal-pop-accessories/';
 
 // Watch SKU slugs (locale-independent path component before the SKU code).
 export const SKU_SLUGS = [
@@ -64,11 +109,11 @@ function buildSwatchUrls() {
   const categories = [];
   const searches = [];
   for (const loc of SWATCH_LOCALES) {
-    categories.push(`https://www.swatch.com/${loc}/royal-pop.html`);
+    categories.push(`https://www.swatch.com/${loc}/${SWATCH_CATEGORY_SLUG}.html`);
     if (loc === 'en-gb') {
-      categories.push(`https://www.swatch.com/${loc}/accessories/royal-pop-accessories/`);
+      categories.push(`https://www.swatch.com/${loc}/${SWATCH_UK_ACCESSORIES_PATH}`);
     }
-    searches.push(`https://www.swatch.com/${loc}/search?text=royal+pop`);
+    searches.push(`https://www.swatch.com/${loc}/search?text=${q(MAIN_QUERY)}`);
     for (const [slug, code] of SKU_SLUGS) {
       skus.push(`https://www.swatch.com/${loc}/${slug}-${code.toLowerCase()}/${code}.html`);
     }
@@ -83,113 +128,68 @@ export const SWATCH_URLS = {
   searches: _swatch.searches,        // 10 locale search endpoints
   knownSeedSkus: _swatch.skus,       // 80 SKU pages (10 locales x 8 SKUs)
   // Legacy compatibility (older code may still read these)
-  categoryGlobal: 'https://www.swatch.com/en-en/royal-pop.html',
-  categoryUK: 'https://www.swatch.com/en-gb/accessories/royal-pop-accessories/',
-  search: 'https://www.swatch.com/en-gb/search?text=royal+pop',
+  categoryGlobal: `https://www.swatch.com/en-en/${SWATCH_CATEGORY_SLUG}.html`,
+  categoryUK: `https://www.swatch.com/en-gb/${SWATCH_UK_ACCESSORIES_PATH}`,
+  search: `https://www.swatch.com/en-gb/search?text=${q(MAIN_QUERY)}`,
 };
 
-export const RESELLERS = [
-  {
-    name: 'Watches of Switzerland',
-    domain: 'watches-of-switzerland.co.uk',
-    searchUrls: [
-      'https://www.watches-of-switzerland.co.uk/search?q=royal+pop',
-      'https://www.watches-of-switzerland.co.uk/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Selfridges',
-    domain: 'selfridges.com',
-    searchUrls: [
-      'https://www.selfridges.com/GB/en/cat/?q=royal+pop',
-      'https://www.selfridges.com/GB/en/cat/?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Harrods',
-    domain: 'harrods.com',
-    searchUrls: [
-      'https://www.harrods.com/en-gb/search?q=royal+pop',
-      'https://www.harrods.com/en-gb/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Goldsmiths',
-    domain: 'goldsmiths.co.uk',
-    searchUrls: [
-      'https://www.goldsmiths.co.uk/search?q=royal+pop',
-      'https://www.goldsmiths.co.uk/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Mappin & Webb',
-    domain: 'mappinandwebb.com',
-    searchUrls: [
-      'https://www.mappinandwebb.com/search?q=royal+pop',
-      'https://www.mappinandwebb.com/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Beaverbrooks',
-    domain: 'beaverbrooks.co.uk',
-    searchUrls: [
-      'https://www.beaverbrooks.co.uk/search?q=royal+pop',
-      'https://www.beaverbrooks.co.uk/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Ernest Jones',
-    domain: 'ernestjones.co.uk',
-    searchUrls: [
-      'https://www.ernestjones.co.uk/search?q=royal+pop',
-      'https://www.ernestjones.co.uk/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'John Lewis',
-    domain: 'johnlewis.com',
-    searchUrls: [
-      'https://www.johnlewis.com/search?search-term=royal+pop+swatch',
-      'https://www.johnlewis.com/search?search-term=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Liberty London',
-    domain: 'libertylondon.com',
-    searchUrls: [
-      'https://www.libertylondon.com/uk/search?q=swatch+royal+pop',
-      'https://www.libertylondon.com/uk/search?q=swatch+audemars',
-    ],
-  },
-  {
-    name: 'Hodinkee Shop',
-    domain: 'hodinkee.com',
-    searchUrls: [
-      'https://shop.hodinkee.com/search?q=royal+pop',
-      'https://shop.hodinkee.com/search?q=swatch+audemars',
-    ],
-  },
+// ─────────────────────────────────────────────────────────────────────────────
+// SHOPS — authorised resellers. `search` turns a query into that shop's search URL.
+// Add or remove shops freely; each one is searched for every PRODUCT.searchQueries.
+// ─────────────────────────────────────────────────────────────────────────────
+const SHOPS = [
+  { name: 'Watches of Switzerland', domain: 'watches-of-switzerland.co.uk', search: (s) => `https://www.watches-of-switzerland.co.uk/search?q=${s}` },
+  { name: 'Selfridges',             domain: 'selfridges.com',               search: (s) => `https://www.selfridges.com/GB/en/cat/?q=${s}` },
+  { name: 'Harrods',                domain: 'harrods.com',                  search: (s) => `https://www.harrods.com/en-gb/search?q=${s}` },
+  { name: 'Goldsmiths',             domain: 'goldsmiths.co.uk',             search: (s) => `https://www.goldsmiths.co.uk/search?q=${s}` },
+  { name: 'Mappin & Webb',          domain: 'mappinandwebb.com',            search: (s) => `https://www.mappinandwebb.com/search?q=${s}` },
+  { name: 'Beaverbrooks',           domain: 'beaverbrooks.co.uk',           search: (s) => `https://www.beaverbrooks.co.uk/search?q=${s}` },
+  { name: 'Ernest Jones',           domain: 'ernestjones.co.uk',            search: (s) => `https://www.ernestjones.co.uk/search?q=${s}` },
+  { name: 'John Lewis',             domain: 'johnlewis.com',                search: (s) => `https://www.johnlewis.com/search?search-term=${s}` },
+  { name: 'Liberty London',         domain: 'libertylondon.com',            search: (s) => `https://www.libertylondon.com/uk/search?q=${s}` },
+  { name: 'Hodinkee Shop',          domain: 'hodinkee.com',                 search: (s) => `https://shop.hodinkee.com/search?q=${s}` },
 ];
 
-// Watch-news / editorial sites — if any of these publishes a "now available
-// online" story with a link to swatch.com or a reseller, fire alarm.
-export const NEWS_SITES = [
-  { name: 'Hodinkee',     url: 'https://www.hodinkee.com/articles?search=royal+pop' },
-  { name: 'WatchTime',    url: 'https://www.watchtime.com/?s=royal+pop' },
-  { name: 'Monochrome',   url: 'https://monochrome-watches.com/?s=royal+pop' },
-  { name: 'Fratello',     url: 'https://www.fratellowatches.com/?s=royal+pop+swatch' },
-  { name: 'Oracle of Time', url: 'https://oracleoftime.com/?s=royal+pop' },
-  { name: 'Sole Retriever', url: 'https://www.soleretriever.com/search?query=royal+pop' },
-  { name: 'House of Heat', url: 'https://houseofheat.co/?s=royal+pop' },
-  { name: 'WatchesOff5th', url: 'https://watchesoff5th.com/search?q=royal+pop' },
-  { name: 'aBlogtoWatch', url: 'https://www.ablogtowatch.com/?s=royal+pop+swatch' },
+export const RESELLERS = SHOPS.map(({ name, domain, search }) => ({
+  name,
+  domain,
+  searchUrls: PRODUCT.searchQueries.map((query) => search(q(query))),
+}));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NEWS — watch-news / editorial sites. If any of these publishes a "now available
+// online" story with a link to the brand site or a shop above, fire the alarm.
+// ─────────────────────────────────────────────────────────────────────────────
+const NEWS = [
+  { name: 'Hodinkee',       search: (s) => `https://www.hodinkee.com/articles?search=${s}` },
+  { name: 'WatchTime',      search: (s) => `https://www.watchtime.com/?s=${s}` },
+  { name: 'Monochrome',     search: (s) => `https://monochrome-watches.com/?s=${s}` },
+  { name: 'Fratello',       search: (s) => `https://www.fratellowatches.com/?s=${s}` },
+  { name: 'Oracle of Time', search: (s) => `https://oracleoftime.com/?s=${s}` },
+  { name: 'Sole Retriever', search: (s) => `https://www.soleretriever.com/search?query=${s}` },
+  { name: 'House of Heat',  search: (s) => `https://houseofheat.co/?s=${s}` },
+  { name: 'WatchesOff5th',  search: (s) => `https://watchesoff5th.com/search?q=${s}` },
+  { name: 'aBlogtoWatch',   search: (s) => `https://www.ablogtowatch.com/?s=${s}` },
 ];
+
+export const NEWS_SITES = NEWS.map(({ name, search }) => ({ name, url: search(q(MAIN_QUERY)) }));
 
 // Legitimate-supply allowlist — community signal only fires if the URL points
 // to one of these domains.
 export const LEGIT_DOMAINS = [
   'swatch.com',
   ...RESELLERS.map((r) => r.domain),
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// COMMUNITY — subreddits (new posts) and X/Twitter search via Nitter mirrors.
+// ─────────────────────────────────────────────────────────────────────────────
+const NITTER_MIRRORS = [
+  'https://nitter.net',
+  'https://nitter.privacydev.net',
+  'https://nitter.poast.org',
+  'https://nitter.lucabased.xyz',
+  'https://nitter.kavin.rocks',
 ];
 
 export const COMMUNITY_SOURCES = {
@@ -203,14 +203,8 @@ export const COMMUNITY_SOURCES = {
     'https://www.reddit.com/r/HighEndWatches/new.json?limit=25',
     'https://www.reddit.com/r/Sneakers/new.json?limit=25', // sneaker crossover hype crowd
   ],
-  // Nitter mirrors — fall back through the list if one is down.
-  nitterSearch: [
-    'https://nitter.net/search?f=tweets&q=%22royal+pop%22&since=&until=&near=',
-    'https://nitter.privacydev.net/search?f=tweets&q=%22royal+pop%22',
-    'https://nitter.poast.org/search?f=tweets&q=%22royal+pop%22',
-    'https://nitter.lucabased.xyz/search?f=tweets&q=%22royal+pop%22',
-    'https://nitter.kavin.rocks/search?f=tweets&q=%22royal+pop%22',
-  ],
+  // Exact-phrase search; the bot falls back through the mirrors if one is down.
+  nitterSearch: NITTER_MIRRORS.map((m) => `${m}/search?f=tweets&q=%22${q(MAIN_QUERY)}%22`),
 };
 
 // Real-browser UA pool for rotation

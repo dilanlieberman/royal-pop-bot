@@ -10,6 +10,12 @@
 // "Add to cart" copy IS already in the HTML (button is rendered but disabled), so we DON'T
 // treat it as a buy signal on its own. We look for absence of the unavailability flags.
 
+import { PRODUCT } from './config.js';
+
+// Product-code pieces from config (e.g. 'SSX0' and the accessory prefix 'AC').
+const P = PRODUCT.skuPrefix;
+const X = PRODUCT.skuExcludePrefix;
+
 // Strong unavailability flags. ALL of these are present today (drop day, in-store only).
 // If ALL disappear, the SKU is purchasable online.
 const UNAVAILABLE_SIGNALS = [
@@ -59,18 +65,19 @@ export function classifySkuPage({ url, body, status }) {
 //   /blaue-acht-ssx03l101n/SSX03L101N.html              (relative)
 //   /en-gb/blaue-acht-ssx03l101n/SSX03L101N.html        (locale-prefixed)
 // The "ssx0" before the slash must NOT be preceded by "ac" (filters out ACSSX0...).
-const WATCH_SKU_URL_REGEX = /\/(?:[a-z]{2}-[a-z]{2}\/)?[a-z0-9-]+-ssx0[a-z0-9]+\/SSX0[A-Z0-9]+\.html/g;
+const WATCH_SKU_URL_REGEX = new RegExp(`\\/(?:[a-z]{2}-[a-z]{2}\\/)?[a-z0-9-]+-${P.toLowerCase()}[a-z0-9]+\\/${P}[A-Z0-9]+\\.html`, 'g');
 const HOST = 'https://www.swatch.com';
 const DEFAULT_LOCALE_PATH = '/en-gb';
 
 export function extractSkuUrls(body, { locale = 'en-gb' } = {}) {
   if (!body) return [];
   const matches = body.match(WATCH_SKU_URL_REGEX) || [];
-  const filtered = matches.filter((m) => !/acssx0/i.test(m));
+  const excluded = new RegExp(`${X}${P}`, 'i');
+  const filtered = X ? matches.filter((m) => !excluded.test(m)) : matches;
   // Dedupe by SKU code (last "SSX0...." filename); prefer the locale we care about.
   const bySku = new Map();
   for (const path of filtered) {
-    const skuMatch = path.match(/\/(SSX0[A-Z0-9]+)\.html$/);
+    const skuMatch = path.match(new RegExp(`\\/(${P}[A-Z0-9]+)\\.html$`));
     if (!skuMatch) continue;
     const sku = skuMatch[1];
     const localeMatch = path.match(/^\/([a-z]{2}-[a-z]{2})\//);
@@ -100,8 +107,9 @@ export function extractSkuUrls(body, { locale = 'en-gb' } = {}) {
 //      segment (not a query-string value).
 //
 // Both signals only appear when the page is actually displaying a product card.
-const SKU_CODE_REGEX = /\b(AC)?SSX0[A-Z0-9]+\b/;
-const PRODUCT_PATH_REGEX = /href="[^"]*\/[^"?]*(?:royal[-_]pop|swatch[-_]audemars|audemars[-_]swatch)[^"]*"/i;
+// No code configured (skuPrefix '') → never match on code, rely on product paths.
+const SKU_CODE_REGEX = P ? new RegExp(`\\b(${X})?${P}[A-Z0-9]+\\b`) : /(?!)/;
+const PRODUCT_PATH_REGEX = new RegExp(`href="[^"]*\\/[^"?]*(?:${PRODUCT.productPathMatch.source})[^"]*"`, 'i');
 
 // Defensive: if the page contains strong "no results" copy, short-circuit.
 const RESELLER_NO_RESULTS = [

@@ -1,5 +1,5 @@
 import { Telegraf } from 'telegraf';
-import { config } from './config.js';
+import { config, PRODUCT, RESELLERS } from './config.js';
 import { log } from './log.js';
 
 export class TelegramBridge {
@@ -18,7 +18,7 @@ export class TelegramBridge {
     log.info('telegram: bot launched (polling mode)');
     // Give the long-poll a moment to wire up before sending the first message
     await new Promise((r) => setTimeout(r, 500));
-    await this.send('🟢 Royal Pop bot online. Watching Swatch + 4 resellers + community. Type /status anytime. Type stop to silence an alarm.');
+    await this.send(`🟢 ${PRODUCT.name} bot online. Watching the brand site + ${RESELLERS.length} shops + news + community. Type /status anytime. Type stop to silence an alarm.`);
   }
 
   async send(text, opts = {}) {
@@ -81,7 +81,7 @@ export class TelegramBridge {
   #wireAlarmEvents() {
     this.alarm.on('first-detection', async ({ url, source, reason }) => {
       await this.send(
-        `🚨 ROYAL POP DETECTED\n` +
+        `🚨 ${PRODUCT.name.toUpperCase()} DETECTED\n` +
         `Source: ${source}\n` +
         `URL: ${url}\n` +
         `Reason: ${reason}\n\n` +
@@ -103,7 +103,7 @@ export class TelegramBridge {
       const ageSec = Math.round((Date.now() - firstSeenAt.getTime()) / 1000);
       const urlList = activeUrls.map((u, i) => `${i + 1}. ${u}`).join('\n');
       await this.send(
-        `🚨 ROYAL POP — still active (${ageSec}s)\n${urlList}\n\nReply 'stop' to silence.`,
+        `🚨 ${PRODUCT.name.toUpperCase()} — still active (${ageSec}s)\n${urlList}\n\nReply 'stop' to silence.`,
       );
     });
   }

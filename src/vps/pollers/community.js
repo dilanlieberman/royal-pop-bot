@@ -1,5 +1,5 @@
 import { fetchJson, fetchHtml } from '../http.js';
-import { COMMUNITY_SOURCES, LEGIT_DOMAINS } from '../config.js';
+import { COMMUNITY_SOURCES, LEGIT_DOMAINS, PRODUCT } from '../config.js';
 import { log } from '../log.js';
 
 const seenRedditIds = new Set();
@@ -28,7 +28,7 @@ async function pollReddit({ onDetection }) {
       const ageMs = Date.now() - (post.created_utc * 1000);
       if (ageMs > MAX_AGE_MS) continue;
       const title = (post.title || '') + ' ' + (post.selftext || '');
-      if (!/royal\s*pop/i.test(title) && !/swatch[^a-z]+(ap|audemars)/i.test(title)) continue;
+      if (!PRODUCT.postMatch.test(title)) continue;
       const haystack = title + ' ' + (post.url || '');
       const legitUrl = pointsToLegit(haystack);
       if (legitUrl) {

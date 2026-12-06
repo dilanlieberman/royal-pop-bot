@@ -1,11 +1,11 @@
 import { fetchHtml } from '../http.js';
 import { classifySkuPage, extractSkuUrls } from '../detector.js';
-import { SWATCH_URLS } from '../config.js';
+import { SWATCH_URLS, PRODUCT } from '../config.js';
 import { log } from '../log.js';
 
 // Track by SKU CODE — same product across many locales/URLs.
 function skuCodeOf(url) {
-  const m = url.match(/\/(SSX0[A-Z0-9]+)\.html(?:\?|$|#)/);
+  const m = url.match(new RegExp(`\\/(${PRODUCT.skuPrefix}[A-Z0-9]+)\\.html(?:\\?|$|#)`));
   return m ? m[1] : null;
 }
 

@@ -1,5 +1,5 @@
 import { fetchHtml } from '../http.js';
-import { NEWS_SITES, LEGIT_DOMAINS } from '../config.js';
+import { NEWS_SITES, LEGIT_DOMAINS, PRODUCT, SKU_SLUGS } from '../config.js';
 import { log } from '../log.js';
 
 // Watch-news / editorial signal. If any of these sites publishes a "now available
@@ -11,7 +11,7 @@ import { log } from '../log.js';
 //   - "available online" / "now live" / "go cop" / "buy now" / "drops today"
 //   AND a link to a legit-supply domain
 //
-// Otherwise just a "Royal Pop article published" — informational, not alarmed.
+// Otherwise just a "product article published" — informational, not alarmed.
 
 const seenHrefs = new Set();
 
@@ -29,9 +29,13 @@ const HOT_PHRASES = [
 ];
 
 // Only count a legit link if it looks like a PRODUCT page, not a homepage or
-// generic category. Must contain either a SKU code (SSX0...) or a path segment
-// like /royal-pop, /royal-pop-, /blaue-acht, etc.
-const LEGIT_PRODUCT_HINTS = /(SSX0[A-Z0-9]+|\/royal[-_]pop|\/blaue-acht|\/green-eight|\/huit-blanc|\/lan-ba|\/ocho-negro|\/orenji-hachi|\/otg-roz|\/otto-rosso)/i;
+// generic category. Must contain either a product code (e.g. SSX0...), a product
+// path word (e.g. /royal-pop) or a known model slug (e.g. /blaue-acht).
+const LEGIT_PRODUCT_HINTS = new RegExp('(' + [
+  ...(PRODUCT.skuPrefix ? [`${PRODUCT.skuPrefix}[A-Z0-9]+`] : []),
+  `\\/(?:${PRODUCT.productPathMatch.source})`,
+  ...SKU_SLUGS.map(([slug]) => `\\/${slug}`),
+].join('|') + ')', 'i');
 
 function legitLinkIn(text) {
   if (!text) return null;
@@ -48,7 +52,7 @@ function legitLinkIn(text) {
 function articleHrefs(body) {
   return [...new Set((body.match(/href="[^"]+"/g) || [])
     .map((h) => h.slice(6, -1))
-    .filter((h) => /royal[-+\s]pop|royal\+pop/i.test(h)))];
+    .filter((h) => PRODUCT.articleLinkMatch.test(h)))];
 }
 
 export async function pollNews({ onDetection }) {
@@ -61,7 +65,7 @@ export async function pollNews({ onDetection }) {
       continue;
     }
 
-    // Quick scan: do any HOT_PHRASES appear near "royal pop"?
+    // Quick scan: do any HOT_PHRASES appear on the results page?
     const hot = HOT_PHRASES.find((rx) => rx.test(r.body));
     const legit = legitLinkIn(r.body);
     if (hot && legit && !seenHrefs.has(legit)) {
@@ -75,10 +79,10 @@ export async function pollNews({ onDetection }) {
       continue;
     }
 
-    // Otherwise just log that the site has Royal Pop articles (info only).
+    // Otherwise just log that the site has articles on the product (info only).
     const hrefs = articleHrefs(r.body);
     if (hrefs.length > 0) {
-      log.info(`news scan: ${site.name} has ${hrefs.length} royal-pop article(s) (no hot phrase + legit link)`);
+      log.info(`news scan: ${site.name} has ${hrefs.length} ${PRODUCT.name} article(s) (no hot phrase + legit link)`);
     }
   }
 
