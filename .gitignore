@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/seen.json
+data/logs/
+data/raw/
+chrome-royal-pop-profile/
