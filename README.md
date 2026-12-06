@@ -1,151 +1,144 @@
 # Royal Pop Bot
 
-Watches Swatch.com + 4 authorized UK resellers + Reddit/X for the AP × Swatch Royal Pop drop. Telegram-alerts every 3s until you reply `stop`, and auto-opens the product page in a Playwright Chrome on your Mac.
+Get a Telegram alarm the second a limited drop goes live online.
 
-## Setup — fast path (~5 min)
+Built in a day on 16 May 2026, the day the Audemars Piguet x Swatch Royal Pop launched in stores only. The bot watched every place it could show up online and was ready to scream the moment it did.
 
-### 1. Create the Telegram bot (60 sec)
+## It worked
 
-1. In Telegram, message **@BotFather**.
-2. Send `/newbot`. Name it anything (e.g. `Royal Pop Alerts`). Username must end in `bot`, e.g. `dl_royalpop_bot`.
-3. Copy the **HTTP API token** it gives you.
-4. Search for your new bot, hit Start, and send it any message.
+<img src="docs/it-worked.jpg" alt="Royal Pop on my wrist" width="420">
 
-### 2. Discover your chat id
+## What it does
 
-```bash
-cd ~/royal-pop-bot
-npm install
-TELEGRAM_BOT_TOKEN=<paste-token> node test/get-chat-id.js
+- Checks the brand site (Swatch.com, 10 countries, every known model page), 10 shops, 9 watch-news sites, 8 subreddits and X.
+- Only counts real supply: a Reddit post or tweet fires only if it links to the brand site or one of the shops. Resale sites are ignored.
+- When something goes live, Telegram alarms you **every 3 seconds** until you reply `stop`.
+- At the same moment it opens the product page in Chrome on your Mac, so you're one click from checkout.
+- It does **not** buy anything. You do.
+
+## Watch for a different product
+
+Everything product-specific lives in one block at the top of [`src/vps/config.js`](src/vps/config.js):
+
+```js
+export const PRODUCT = {
+  name: 'Royal Pop',                                   // shown in alerts
+  searchQueries: ['royal pop', 'swatch audemars'],     // typed into every shop's search
+  postMatch: /royal\s*pop|swatch[^a-z]+(ap|audemars)/i, // what a Reddit post must mention
+  articleLinkMatch: /royal[-+\s]pop/i,                 // what a news article link must mention
+  productPathMatch: /royal[-_]pop|swatch[-_]audemars|audemars[-_]swatch/i, // words in a product page URL
+  skuPrefix: 'SSX0',                                   // brand's product-code format ('' if none)
+  skuExcludePrefix: 'AC',                              // codes to ignore (accessories)
+};
 ```
 
-It prints `chat_id=...`. Copy it.
+1. Change the `PRODUCT` block to your product.
+2. Edit the `SHOPS`, `NEWS` and `COMMUNITY_SOURCES` lists in the same file: add or remove sites, each with its search link.
+3. The brand-site checker is built around Swatch.com's page layout. For any other brand, set `ENABLE_SWATCH=false` in `.env` (shops, news and community still run), or adapt [`src/vps/pollers/swatch.js`](src/vps/pollers/swatch.js) to your brand's site.
+4. Run `npm run targets` to print every page the bot will check, without touching the network.
 
-### 3. Local `.env` (Mac side)
+## Setup
 
-Copy `env.example` to `.env`, fill in:
+You need a small always-on server (any Linux VPS with Node 18+) and a Mac. The server does the watching; the Mac opens the page.
+
+### 1. Make a Telegram bot
+
+1. In Telegram, message **@BotFather**, send `/newbot` and copy the token.
+2. Open your new bot, press Start and send it any message.
+3. Get your chat id:
+
+```bash
+npm install
+TELEGRAM_BOT_TOKEN=<token> node test/get-chat-id.js
+```
+
+### 2. Fill in `.env`
+
+Copy `env.example` to `.env` on both the server and the Mac:
 
 ```
 TELEGRAM_BOT_TOKEN=<from BotFather>
-TELEGRAM_CHAT_ID=<from step 2>
-WS_SECRET=<openssl rand -hex 32>
-WS_URL=ws://YOUR_SERVER_IP:8765
+TELEGRAM_CHAT_ID=<from step 1>
+WS_SECRET=<run: openssl rand -hex 32>   # same on both machines
+WS_URL=ws://YOUR_SERVER_IP:8765         # Mac only
 ```
 
-### 4. Smoke-test the alarm state machine (no network)
+Check the alarm logic works (no network needed):
 
 ```bash
-npm run smoke:alarm
+npm run smoke:alarm   # should print ✅ PASS
 ```
 
-Should print `✅ PASS`.
-
-### 5. Deploy to VPS
+### 3. Run it on the server
 
 ```bash
-# From Mac, push to VPS:
-rsync -avz --exclude node_modules --exclude .env --exclude data/seen.json \
-  ~/royal-pop-bot/ \
-  root@YOUR_SERVER_IP:/root/royal-pop-bot/
-
-# SSH in:
+rsync -avz --exclude node_modules --exclude .env --exclude data/ ./ root@YOUR_SERVER_IP:/root/royal-pop-bot/
 ssh root@YOUR_SERVER_IP
-cd /root/royal-pop-bot
-npm install
-# Create .env with SAME token, chat id, WS_SECRET as Mac
-# Then start under PM2:
-pm2 start src/vps/index.js --name royal-pop-bot
-pm2 save
-pm2 logs royal-pop-bot --lines 30 --nostream
-
-# Open firewall port:
+cd /root/royal-pop-bot && npm install
+pm2 start src/vps/index.js --name royal-pop-bot && pm2 save
 ufw allow 8765/tcp
 ```
 
-You should get a Telegram message: `🟢 Royal Pop bot online`.
+Telegram should say the bot is online.
 
-### 6. Start the Mac trigger
-
-In a foreground terminal you don't close:
+### 4. Run it on the Mac
 
 ```bash
-cd ~/royal-pop-bot
 caffeinate -dimsu node src/mac/index.js
 ```
 
-`caffeinate -dimsu` prevents your Mac from sleeping while it runs. Closing the terminal kills the bot.
+`caffeinate` stops the Mac sleeping. Keep the terminal open.
 
-### 7. End-to-end test (force a fake detection)
+### 5. Test the whole chain
 
-On the VPS:
+On the server, fake a detection:
 
 ```bash
 pm2 stop royal-pop-bot
 SMOKE_FAKE_DETECTION_URL=https://www.swatch.com/en-gb/blaue-acht-ssx03l101n/SSX03L101N.html \
   pm2 start src/vps/index.js --name royal-pop-bot --update-env
-pm2 logs royal-pop-bot --lines 50
 ```
 
-Expected within 8 seconds:
-- 🚨 Telegram alarm fires
-- Chrome window opens on your Mac to the Blaue Acht page
-- TG message repeats every 3s
-
-Reply `stop` in Telegram → repeats stop.
-
-Then unset:
+Within seconds: Telegram alarm, Chrome opens on the Mac, alarm repeats every 3s. Reply `stop`. Then restart without the fake URL:
 
 ```bash
-pm2 stop royal-pop-bot
-pm2 start src/vps/index.js --name royal-pop-bot --update-env
-pm2 save
+pm2 stop royal-pop-bot && pm2 start src/vps/index.js --name royal-pop-bot --update-env && pm2 save
 ```
 
-## Bot commands
+## Telegram commands
 
-- `stop` (any case) — silence current alarm
-- `/status` — show whether IDLE or ALARMING
-- `/chatid` — print this chat id (debug)
+- `stop` silences the current alarm. The bot stays armed: a new page going live fires a fresh alarm. The same page won't alarm twice unless you delete `data/seen.json`.
+- `/status` shows whether it's idle or alarming.
+- `/chatid` prints the chat id.
 
-## Architecture
+## How it works
 
 ```
-VPS (PM2: royal-pop-bot)
-  ├─ Swatch poller (30s)     ─┐
-  ├─ Resellers poller (60s)  ─┼─→ detector → alarm SM ─→ Telegram (repeat every 3s)
-  ├─ Community poller (90s)  ─┘                       └→ WS server :8765 (→ Mac)
-Mac (foreground: caffeinate node src/mac/index.js)
-  └─ WS client → Playwright opens product URL in persistent Chrome profile
+Server (pm2)
+  ├─ Brand site checker (30s) ─┐
+  ├─ Shops checker (60s)       ├─→ detector → alarm ─→ Telegram (repeats every 3s)
+  ├─ News + community (90s)  ──┘                  └─→ WebSocket :8765 ─→ Mac
+Mac
+  └─ WebSocket client → Playwright opens the product page in Chrome
 ```
 
-## Sources monitored
-
-- **Swatch** — global landing, UK Royal Pop category, all known `SSX0…` SKU pages, search endpoint. Buy-button signal + new-SKU appearance.
-- **Resellers** — Watches of Switzerland, Selfridges, Harrods, Goldsmiths. Site-search for "royal pop" / "swatch audemars".
-- **Community** — r/Watches, r/Swatch, r/AudemarsPiguet (new posts, last 30 min), Nitter search for "Royal Pop". Filtered to legitimate-supply only — alerts fire only if the post links to `swatch.com` or one of the 4 reseller domains. Grey-market (Chrono24, eBay, StockX) is logged but suppressed.
-
-## Stop semantics
-
-`stop` silences the **current** alarm and adds those URLs to `data/seen.json`. The bot stays armed — a new detection on a DIFFERENT URL re-triggers a fresh alarm. The same URL won't re-alarm unless you delete `data/seen.json`.
+How it spots a real drop on the brand site: product pages carry "out of stock" / "not available online" flags in their data. When those flip to "in stock", or all disappear, it fires. Shop search pages often repeat your search words back ("0 results for royal pop"), so a shop only counts as a hit if a real product code or product-page link appears.
 
 ## Anti-Cloudflare
 
 - 5 real-browser User-Agents, rotated per request
-- ±15% jitter on poll interval
-- Persistent cookie jar per host
-- On 3 consecutive Cloudflare challenges: Telegram alert "🛑 Swatch blocking us"
-
-If we get hard-blocked, a future iteration can fall back to Playwright stealth — currently fail-loud so you know.
+- ±15% jitter on every check interval
+- A cookie jar per site
+- After 3 Cloudflare challenges in a row, Telegram tells you: "🛑 Cloudflare is blocking us"
 
 ## After the drop
 
-Once you've bought one (or the day's over):
-
 ```bash
-ssh root@YOUR_SERVER_IP
-pm2 stop royal-pop-bot
-pm2 delete royal-pop-bot
-pm2 save
+pm2 delete royal-pop-bot && pm2 save   # on the server
 ```
 
-On Mac: Ctrl-C the foreground process.
+Ctrl-C the Mac terminal.
+
+---
+
+Built with [Claude Code](https://claude.com/claude-code). MIT licensed, see [LICENSE](LICENSE).
